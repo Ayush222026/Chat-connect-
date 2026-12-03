@@ -38,6 +38,7 @@
     <form id="form-login" novalidate>
       <label>Email<input id="login-email" type="email" autocomplete="email" required></label>
       <label>Password<input id="login-password" type="password" autocomplete="current-password" required></label>
+      <button id="forgot-btn" class="link-btn forgot" type="button">Forgot password?</button>
       <p id="login-error" class="form-error" role="alert"></p>
       <button id="login-btn" class="primary" type="submit">Log in</button>
     </form>
@@ -52,6 +53,26 @@
       <p id="su-info" class="form-info" role="status"></p>
       <button id="su-btn" class="primary" type="submit">Create account</button>
     </form>
+    <form id="form-forgot" class="hidden" novalidate>
+      <div class="logo">🔑</div>
+      <p class="otp-lead">Enter your account email. We'll send you a link to set a new password.</p>
+      <label>Email<input id="fg-email" type="email" autocomplete="email" required></label>
+      <p id="fg-error" class="form-error" role="alert"></p>
+      <p id="fg-msg" class="form-info" role="status"></p>
+      <button id="fg-btn" class="primary" type="submit">Send reset link</button>
+      <button id="fg-back" class="link-btn" type="button">← Back to log in</button>
+    </form>
+
+    <form id="form-reset" class="hidden" novalidate>
+      <div class="logo">🔒</div>
+      <p class="otp-lead">Choose a new password for your account.</p>
+      <label>New password<input id="rs-password" type="password" autocomplete="new-password" minlength="8" required></label>
+      <small class="hint">At least 8 characters.</small>
+      <label>Confirm new password<input id="rs-password2" type="password" autocomplete="new-password" minlength="8" required></label>
+      <p id="rs-error" class="form-error" role="alert"></p>
+      <button id="rs-btn" class="primary" type="submit">Update password</button>
+    </form>
+
     <form id="form-otp" class="hidden" novalidate>
       <div class="logo">📧</div>
       <p class="otp-lead">We sent a verification link to <b id="otp-email"></b>. Open your email (check spam too) and tap the link. You'll be logged in automatically.</p>

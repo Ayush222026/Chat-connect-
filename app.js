@@ -122,6 +122,7 @@ if (!configured) {
   $("#setup-msg").textContent = "Open config.js and set SUPABASE_URL and SUPABASE_KEY to your Supabase project's values (see README step 4).";
   showOnly("#setup-error"); return;
 }
+let recovery = /(^|[#&])type=recovery/.test(location.hash);   // opened from a password-reset email link (read before supabase-js clears the hash)
 const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
   realtime: { params: { eventsPerSecond: 10 } },
@@ -148,7 +149,8 @@ applyTheme(document.documentElement.dataset.theme || "light");
 
 /* ====================== auth ====================== */
 function selectTab(which) {
-  $("#form-otp").classList.add("hidden"); $("#auth-tabs").classList.remove("hidden");
+  for (const f of ["#form-otp", "#form-forgot", "#form-reset"]) $(f).classList.add("hidden");
+  $("#auth-tabs").classList.remove("hidden");
   $("#tab-login").classList.toggle("active", which === "login");
   $("#tab-signup").classList.toggle("active", which === "signup");
   $("#form-login").classList.toggle("hidden", which !== "login");
@@ -223,13 +225,69 @@ $("#otp-resend").onclick = async () => {
   }, 1000);
 };
 
+/* ---- forgot password / set new password ---- */
+function hideAuthForms() {
+  for (const f of ["#form-login", "#form-signup", "#form-otp", "#form-forgot", "#form-reset"]) $(f).classList.add("hidden");
+  $("#auth-tabs").classList.add("hidden");
+}
+function showForgot() {
+  hideAuthForms(); $("#form-forgot").classList.remove("hidden");
+  $("#fg-error").textContent = ""; $("#fg-msg").textContent = ""; $("#fg-email").value = $("#login-email").value.trim();
+  $("#fg-email").focus();
+}
+function showReset() {
+  hideAuthForms(); $("#form-reset").classList.remove("hidden");
+  $("#rs-error").textContent = ""; $("#rs-password").value = ""; $("#rs-password2").value = "";
+}
+$("#forgot-btn").onclick = showForgot;
+$("#fg-back").onclick = () => selectTab("login");
+let fgTimer = null;
+$("#form-forgot").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = $("#fg-email").value.trim(), err = $("#fg-error"), msg = $("#fg-msg"), btn = $("#fg-btn");
+  err.textContent = ""; msg.textContent = "";
+  if (!EMAIL_RE.test(email)) { err.textContent = "Enter a valid email address."; return; }
+  setBusy(btn, true);
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: REDIRECT });
+  setBusy(btn, false);
+  if (error) { err.textContent = errText(error); return; }
+  msg.textContent = "If an account exists for that email, a reset link is on its way. Check your inbox and spam folder.";
+  btn.disabled = true; let n = 60; btn.textContent = `Send again in ${n}s`;
+  clearInterval(fgTimer);
+  fgTimer = setInterval(() => {
+    n--;
+    if (n <= 0) { clearInterval(fgTimer); btn.disabled = false; btn.textContent = "Send reset link"; }
+    else btn.textContent = `Send again in ${n}s`;
+  }, 1000);
+});
+$("#form-reset").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pw = $("#rs-password").value, pw2 = $("#rs-password2").value, err = $("#rs-error"), btn = $("#rs-btn");
+  err.textContent = "";
+  if (pw.length < 8) { err.textContent = "Password must be at least 8 characters."; return; }
+  if (pw !== pw2) { err.textContent = "The two passwords don't match."; return; }
+  setBusy(btn, true);
+  const { error } = await sb.auth.updateUser({ password: pw });
+  setBusy(btn, false);
+  if (error) { err.textContent = errText(error); return; }
+  recovery = false; history.replaceState(null, "", location.pathname + location.search);
+  $("#rs-password").value = ""; $("#rs-password2").value = "";
+  const { data } = await sb.auth.getSession();
+  selectTab("login");
+  if (data && data.session) { toast("Password updated. You're logged in."); await boot(data.session); }
+  else { showOnly("#auth"); toast("Password updated. Please log in."); }
+});
+
 $("#btn-logout").onclick = logout;
 async function logout() {
   const { error } = await sb.auth.signOut();
   if (error) { toast(errText(error), "error"); return; }
   teardown();
 }
-sb.auth.onAuthStateChange((evt) => { if (evt === "SIGNED_OUT" && S.booted) teardown(); });
+sb.auth.onAuthStateChange((evt) => {
+  if (evt === "SIGNED_OUT" && S.booted) teardown();
+  if (evt === "PASSWORD_RECOVERY") { recovery = true; if (S.booted) teardown(); showOnly("#auth"); showReset(); }
+});
 
 function teardown() {
   for (const c of [S.dbChan, S.presChan, S.tChan]) if (c) sb.removeChannel(c);
@@ -263,9 +321,11 @@ async function boot(session) {
 
 (async () => {
   const hp = new URLSearchParams(location.hash.replace(/^#/, ""));
-  if (hp.get("error_description")) setTimeout(() => toast(hp.get("error_description") + " Tap Resend verification email on the login screen.", "error"), 700);
+  if (hp.get("error_description")) setTimeout(() => toast(hp.get("error_description").replace(/\+/g, " ") + " Please request a new link from the login screen.", "error"), 700);
   const { data } = await sb.auth.getSession();
-  if (data && data.session) await boot(data.session); else showOnly("#auth");
+  if (recovery && data && data.session) { showOnly("#auth"); showReset(); }
+  else if (data && data.session) await boot(data.session);
+  else showOnly("#auth");
 })();
 
 /* ====================== conversations ====================== */
